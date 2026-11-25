@@ -428,7 +428,7 @@ export class TranscriptLab {
     return res.body as Job;
   }
 
-  /** POST /v1/media — transcribe a public media-file URL. */
+  /** POST /v1/media — transcribe a public media URL or supported source link. */
   async transcribeMedia(request: MediaRequest): Promise<MediaResult> {
     const res = await this.#request({
       method: 'POST',

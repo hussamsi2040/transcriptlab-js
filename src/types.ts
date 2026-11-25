@@ -229,7 +229,7 @@ export interface ChannelRequest {
 
 /** Options for {@link TranscriptLab.transcribeMedia}. */
 export interface MediaRequest {
-  /** Public HTTPS URL of a media file (mp3, m4a, mp4, m4v, mov, webm, mkv, wav, flac, ogg, oga, opus, aac, wma, aiff, aif, mka, ts). Page URLs and YouTube URLs are rejected — use transcripts endpoints for YouTube. */
+  /** Public HTTPS URL of a media file (mp3, m4a, mp4, m4v, mov, webm, mkv, wav, flac, ogg, oga, opus, aac, wma, aiff, aif, mka, ts), or a supported source link: Apple Podcasts show/episode, Spotify show/episode, TikTok video, Instagram Reel/Post, or an RSS/Atom feed (latest episode). Arbitrary web pages and YouTube URLs are rejected — use transcripts endpoints for YouTube. */
   url: string;
   format?: TranscriptFormat;
   cleanup?: boolean;
