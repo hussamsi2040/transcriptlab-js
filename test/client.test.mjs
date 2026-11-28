@@ -258,6 +258,40 @@ describe('TranscriptLab', () => {
     assert.equal(t.video_id, 'dQw4w9WgXcQ');
   });
 
+  it('getMediaTranscript polls transcript_url when coalesced without a job poll_url', async () => {
+    let reads = 0;
+    const { fetch, calls } = stubFetch([
+      {
+        method: 'POST',
+        match: /\/v1\/media$/,
+        respond: {
+          status: 202,
+          body: {
+            media_id: 'm_coal',
+            url: 'https://cdn.example/talk.mp3',
+            status: 'accepted',
+            coalesced: true,
+            poll_url: 'https://transcriptlab.dev/v1/media/m_coal/transcript',
+            transcript_url: 'https://transcriptlab.dev/v1/media/m_coal/transcript',
+          },
+        },
+      },
+      {
+        method: 'GET',
+        match: /\/v1\/media\/m_coal\/transcript/,
+        respond: () =>
+          ++reads === 1
+            ? { status: 422, body: { error: { code: 'transcript_unavailable', message: 'not ready' } } }
+            : { status: 200, body: SAMPLE_TRANSCRIPT },
+      },
+    ]);
+    const t = await lab(fetch).getMediaTranscript({ url: 'https://cdn.example/talk.mp3', engine: 'stt', format: 'json' });
+    assert.equal(t.video_id, 'dQw4w9WgXcQ');
+    assert.equal(reads, 2);
+    assert.equal(calls.filter((c) => c.url.includes('/v1/jobs/')).length, 0);
+    assert.equal(JSON.parse(calls[0].init.body).engine, 'stt');
+  });
+
   it('readTranscript returns text/srt/vtt as strings', async () => {
     const { fetch, calls } = stubFetch([
       { method: 'GET', match: /./, respond: { status: 200, body: '[0.00 - 0.05] hi' } },

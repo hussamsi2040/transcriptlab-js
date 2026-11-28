@@ -1,9 +1,10 @@
-export type TranscriptFormat = 'json' | 'text' | 'srt' | 'vtt';
+export type TranscriptFormat = 'json' | 'text' | 'srt' | 'vtt' | 'markdown';
 export type TranscriptType = 'any' | 'manual' | 'generated';
-export type TranscriptEngine = 'captions' | 'stt';
-export type TranscriptExtra = 'srt' | 'vtt' | 'text';
+export type TranscriptEngine = 'captions' | 'stt' | 'auto';
+export type TranscriptExtra = 'srt' | 'vtt' | 'text' | 'markdown';
 /** `auto` prefers Whisper when configured; `diarize` pins `premium`. */
 export type SpeechTier = 'normal' | 'premium' | 'auto';
+export type TranscriptChunksOption = boolean | { max_tokens?: number; overlap_tokens?: number };
 
 /** One caption segment of a transcript. */
 export interface TranscriptSegment {
@@ -232,27 +233,51 @@ export interface MediaRequest {
   /** Public HTTPS URL of a media file (mp3, m4a, mp4, m4v, mov, webm, mkv, wav, flac, ogg, oga, opus, aac, wma, aiff, aif, mka, ts), or a supported source link: Apple Podcasts show/episode, Spotify show/episode, TikTok video, Instagram Reel/Post, or an RSS/Atom feed (latest episode). Arbitrary web pages and YouTube URLs are rejected — use transcripts endpoints for YouTube. */
   url: string;
   format?: TranscriptFormat;
+  lang?: string;
+  engine?: TranscriptEngine;
   cleanup?: boolean;
   /** Implies `tier: 'premium'` (Deepgram Nova-3). */
   diarize?: boolean;
   tier?: SpeechTier;
   speakers?: string;
+  also?: TranscriptExtra[];
+  markdown?: boolean;
+  chunks?: TranscriptChunksOption;
   webhookUrl?: string;
+}
+
+/** Options for {@link TranscriptLab.readMediaTranscript}. */
+export interface MediaReadOptions {
+  format?: TranscriptFormat;
+  lang?: string;
+  engine?: TranscriptEngine;
+  cleanup?: boolean;
+  diarize?: boolean;
+  tier?: SpeechTier;
+  speakers?: string;
+  also?: TranscriptExtra[];
+  markdown?: boolean;
+  chunks?: TranscriptChunksOption;
 }
 
 /** 200 inline result for a cached media transcription. */
 export interface MediaCachedResult {
   media_id: string;
   format: string;
-  /** StoredTranscript for `format: 'json'`, otherwise rendered text/srt/vtt. */
+  /** StoredTranscript for `format: 'json'`, otherwise rendered text/srt/vtt/markdown. */
   document: StoredTranscript | string;
   cache: string;
   charged_credits: number;
 }
 
-/** 202 result for a new media transcription. */
+/** 202 result for a new or coalesced media transcription. */
 export interface MediaPending {
   media_id: string;
+  url?: string;
+  job_id?: string;
+  status?: 'accepted';
+  coalesced?: boolean;
+  job?: Job;
   poll_url: string;
   transcript_url: string;
 }

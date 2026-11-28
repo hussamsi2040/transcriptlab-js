@@ -1,4 +1,4 @@
-import { NetworkError, StillProcessingError, apiError } from './errors.js';
+import { NetworkError, StillProcessingError, TranscriptUnavailableError, apiError } from './errors.js';
 import type {
   BatchRequest,
   ChannelRequest,
@@ -18,6 +18,7 @@ import type {
   ListJobsOptions,
   MediaCachedResult,
   MediaPending,
+  MediaReadOptions,
   MediaRequest,
   MediaResult,
   RegexResult,
@@ -436,10 +437,15 @@ export class TranscriptLab {
       body: {
         url: request.url,
         format: request.format,
+        lang: request.lang,
+        engine: request.engine,
         cleanup: request.cleanup,
         diarize: request.diarize,
         tier: request.tier,
         speakers: request.speakers,
+        also: request.also,
+        markdown: request.markdown,
+        chunks: request.chunks,
         webhook_url: request.webhookUrl,
       },
     });
@@ -463,28 +469,63 @@ export class TranscriptLab {
   async getMediaTranscript(request: MediaRequest, wait?: WaitOptions): Promise<StoredTranscript | string> {
     const submitted = await this.transcribeMedia(request);
     if (submitted.status === 'cached') return submitted.result.document as StoredTranscript;
-    const jobId = jobIdFromPollUrl(submitted.pending.poll_url) ?? submitted.pending.media_id;
+    const jobId = jobIdFromPollUrl(submitted.pending.poll_url);
     const mediaId = submitted.pending.media_id;
-    await this.waitForJob(jobId, wait);
-    return this.readMediaTranscript(mediaId, { format: request.format ?? 'json' } as { format: 'json' });
+    const readOptions: MediaReadOptions = {
+      format: request.format ?? 'json',
+      ...(request.lang !== undefined ? { lang: request.lang } : {}),
+      ...(request.engine !== undefined ? { engine: request.engine } : {}),
+      ...(request.cleanup !== undefined ? { cleanup: request.cleanup } : {}),
+      ...(request.diarize !== undefined ? { diarize: request.diarize } : {}),
+      ...(request.tier !== undefined ? { tier: request.tier } : {}),
+      ...(request.speakers !== undefined ? { speakers: request.speakers } : {}),
+      ...(request.also !== undefined ? { also: request.also } : {}),
+      ...(request.markdown !== undefined ? { markdown: request.markdown } : {}),
+      ...(request.chunks !== undefined ? { chunks: request.chunks } : {}),
+    };
+    if (jobId !== null) {
+      await this.waitForJob(jobId, wait);
+      return this.readMediaTranscript(mediaId, readOptions as MediaReadOptions & { format?: 'json' });
+    }
+    const deadline = now() + (wait?.timeoutMs ?? this.#waitTimeoutMs);
+    for (;;) {
+      try {
+        return await this.readMediaTranscript(mediaId, readOptions as MediaReadOptions & { format?: 'json' });
+      } catch (err) {
+        if (!(err instanceof StillProcessingError) && !(err instanceof TranscriptUnavailableError)) throw err;
+        if (now() >= deadline) {
+          throw new StillProcessingError(`Media ${mediaId} still processing after wait timeout`, {
+            kind: 'media',
+            mediaId,
+          });
+        }
+        await sleep(Math.min(2000, Math.max(0, deadline - now())), wait?.signal);
+      }
+    }
   }
 
   /** GET /v1/media/{mediaId}/transcript — read a finished media transcription. */
-  async readMediaTranscript(mediaId: string, options?: { format?: 'json'; cleanup?: boolean; diarize?: boolean; speakers?: string }): Promise<StoredTranscript>;
-  async readMediaTranscript(mediaId: string, options: { format: Exclude<TranscriptFormat, 'json'>; cleanup?: boolean; diarize?: boolean; speakers?: string }): Promise<string>;
-  async readMediaTranscript(mediaId: string, options?: { format?: TranscriptFormat; cleanup?: boolean; diarize?: boolean; speakers?: string }): Promise<StoredTranscript | string>;
+  async readMediaTranscript(mediaId: string, options?: MediaReadOptions & { format?: 'json' }): Promise<StoredTranscript>;
+  async readMediaTranscript(mediaId: string, options: MediaReadOptions & { format: Exclude<TranscriptFormat, 'json'> }): Promise<string>;
+  async readMediaTranscript(mediaId: string, options?: MediaReadOptions): Promise<StoredTranscript | string>;
   async readMediaTranscript(
     mediaId: string,
-    options: { format?: TranscriptFormat; cleanup?: boolean; diarize?: boolean; speakers?: string } = {},
+    options: MediaReadOptions = {},
   ): Promise<StoredTranscript | string> {
     const res = await this.#request({
       method: 'GET',
       path: `/v1/media/${encodeURIComponent(mediaId)}/transcript`,
       query: {
         format: options.format,
+        lang: options.lang,
+        engine: options.engine,
         cleanup: options.cleanup,
         diarize: options.diarize,
+        tier: options.tier,
         speakers: options.speakers,
+        also: options.also?.join(','),
+        markdown: options.markdown,
+        chunks: typeof options.chunks === 'object' ? JSON.stringify(options.chunks) : options.chunks,
       },
       format: options.format,
     });
