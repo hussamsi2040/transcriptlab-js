@@ -1,6 +1,6 @@
 # transcriptlab
 
-JavaScript/TypeScript client for the [TranscriptLab API](https://transcriptlab.dev/docs) — YouTube transcripts, caption discovery, batch & channel jobs, and audio/media transcription. Zero dependencies; works on Node ≥ 22, Bun, Deno, and modern browsers.
+JavaScript/TypeScript client for the [TranscriptLab API](https://transcriptlab.dev/docs) — YouTube transcripts, podcast and social links (Apple Podcasts, Spotify, RSS, TikTok, Instagram Reels), direct audio/video files, caption discovery, transcript search, and batch & channel jobs. Zero dependencies; works on Node ≥ 22, Bun, Deno, and modern browsers.
 
 ```bash
 npm install transcriptlab
@@ -65,6 +65,25 @@ await lab.getTranscript({
 ```
 
 Option names are camelCase; response fields mirror the API (`snake_case`).
+
+### Media, podcast and social links
+
+`transcribeMedia` / `getMediaTranscript` take a direct audio/video file URL, or a link
+the API resolves to one: an Apple Podcasts show or episode, a Spotify show or episode
+(matched to its public feed), an RSS/Atom feed (latest episode), an Instagram Reel/Post,
+or a TikTok video. YouTube URLs belong on `getTranscript`.
+
+```ts
+const doc = await lab.getMediaTranscript({
+  url: 'https://podcasts.apple.com/us/podcast/example/id1234567890?i=1000000000000',
+  format: 'markdown',
+  markdown: true,
+});
+```
+
+A TikTok link reads its built-in captions (1 credit). Podcasts, Instagram and media
+files have no caption track, so they are transcribed from the audio and billed per
+audio minute; `diarize: true` labels speakers (premium tier).
 
 ### Errors
 

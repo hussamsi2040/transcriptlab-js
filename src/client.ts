@@ -429,7 +429,21 @@ export class TranscriptLab {
     return res.body as Job;
   }
 
-  /** POST /v1/media — transcribe a public media URL or supported source link. */
+  /**
+   * POST /v1/media — transcribe a public media URL or a supported source link.
+   *
+   * `url` may be a direct audio/video file, or a link the gateway resolves to one:
+   * an Apple Podcasts show or episode, a Spotify show or episode (matched to its
+   * public feed), an RSS/Atom feed (latest episode), an Instagram Reel/Post, or a
+   * TikTok video. A TikTok link reads its built-in captions (1 credit); every other
+   * source has no caption track, so it is transcribed from the audio and billed per
+   * audio minute. Arbitrary web pages and YouTube URLs are rejected — use
+   * {@link TranscriptLab.getTranscript} for YouTube.
+   *
+   * A cached transcript returns `{ status: 'cached' }`; new work returns
+   * `{ status: 'pending' }` with handles to poll. {@link TranscriptLab.getMediaTranscript}
+   * submits and waits in one call.
+   */
   async transcribeMedia(request: MediaRequest): Promise<MediaResult> {
     const res = await this.#request({
       method: 'POST',
