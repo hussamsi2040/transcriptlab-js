@@ -1,6 +1,6 @@
 {
   "name": "transcriptlab",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Official JavaScript/TypeScript client for the TranscriptLab API — YouTube transcripts, caption discovery, batch and channel jobs, and audio/media transcription.",
   "type": "module",
   "license": "MIT",
