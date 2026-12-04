@@ -1,10 +1,22 @@
 # transcriptlab
 
+![TranscriptLab — turn any video into useful text](assets/claude-hero-1280x800.png)
+
 JavaScript/TypeScript client for the [TranscriptLab API](https://transcriptlab.dev/docs) — YouTube transcripts, podcast and social links (Apple Podcasts, Spotify, RSS, TikTok, Instagram Reels), direct audio/video files, caption discovery, transcript search, and batch & channel jobs. Zero dependencies; works on Node ≥ 22, Bun, Deno, and modern browsers.
 
 ```bash
 npm install transcriptlab
 ```
+
+## Free evaluation and pricing
+
+Before creating an API key, you can evaluate the product on
+[transcriptlab.dev](https://transcriptlab.dev): guests can pull three YouTube captions a month
+without an account. A free account includes 25 one-time credits. Starter is $6.99/month for
+1,000 monthly credits, and a $7.99 one-time credit pack adds 1,000 credits.
+
+The first delivery of a transcript variant may use one credit; later deliveries of that same
+variant are free. Speech-to-text is explicit opt-in rather than an automatic fallback.
 
 ## Quick start
 
