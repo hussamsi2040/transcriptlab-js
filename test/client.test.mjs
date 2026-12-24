@@ -411,6 +411,28 @@ describe('comments and bulk exports', () => {
     assert.equal(out, csv);
   });
 
+  it('parses JSON 202 job descriptor before delivering raw CSV on cache miss', async () => {
+    const csv = 'position,id,parent_id,author,author_id,verified,text,published,like_count,reply_count\n"1","c1","","@a","UC1","false","hi","1d","2","0"\n';
+    const calls = [];
+    const lab = new TranscriptLab({
+      apiKey: 'ytgw_test',
+      baseUrl: 'https://api.test',
+      fetch: async (url) => {
+        calls.push(url);
+        if (calls.length === 1) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_csv1', type: 'comments' }), { status: 202, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (calls.length === 2) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_csv1', type: 'comments', status: 'succeeded', state: 'done', terminal: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response(csv, { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8' } });
+      },
+    });
+    const out = await lab.getComments({ url: 'https://youtu.be/dQw4w9WgXcQ', format: 'csv' });
+    assert.equal(out, csv);
+    assert.equal(calls[1], 'https://api.test/v1/jobs/job_csv1');
+  });
+
   it('polls a 202 bulk export job and returns the presigned csv summary', async () => {
     const calls = [];
     const summary = {

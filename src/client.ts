@@ -589,7 +589,7 @@ export class TranscriptLab {
     });
     if (first.status !== 202) return first.body as CommentsDocument | string;
 
-    const job = first.body as Job;
+    const job = (typeof first.body === 'string' ? JSON.parse(first.body) : first.body) as Job;
     const settled = await this.waitForJob(job.id, wait);
     if (settled.status !== 'succeeded') {
       throw new TranscriptLabError(
@@ -630,7 +630,7 @@ export class TranscriptLab {
     });
     if (first.status !== 202) return first.body as CommentsExportResult;
 
-    const job = first.body as Job;
+    const job = (typeof first.body === 'string' ? JSON.parse(first.body) : first.body) as Job;
     const settled = await this.waitForJob(job.id, wait);
     if (settled.status !== 'succeeded') {
       throw new TranscriptLabError(
