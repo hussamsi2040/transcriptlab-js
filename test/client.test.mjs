@@ -360,3 +360,112 @@ describe('verifyWebhook', () => {
   });
 
 });
+
+describe('comments and bulk exports', () => {
+  it('polls a 202 comments job and redelivers without repeating refresh', async () => {
+    const calls = [];
+    const doc = {
+      v: 1,
+      kind: 'comments',
+      video_id: 'dQw4w9WgXcQ',
+      url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ',
+      params: { max: 25, sort: 'top', include_replies: false },
+      summary: { comments: 1, pages: 1, truncated: false },
+      comments: [{ position: 1, id: 'c1', parent_id: null, author: '@a', author_id: 'UC1', verified: false, text: 'hi', published: '1d', like_count: '2', reply_count: 0 }],
+      fetched_at: '2026-12-24T00:00:00.000Z',
+      expires_at: 1_800_000_000_000,
+    };
+    const lab = new TranscriptLab({
+      apiKey: 'ytgw_test',
+      baseUrl: 'https://api.test',
+      fetch: async (url, init) => {
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ url, method: init?.method, body, headers: init?.headers });
+        if (calls.length === 1) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_c1', type: 'comments' }), { status: 202, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (calls.length === 2) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_c1', type: 'comments', status: 'succeeded', state: 'done', terminal: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response(JSON.stringify(doc), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      },
+    });
+
+    const result = await lab.getComments({ videoId: 'dQw4w9WgXcQ', max: 25, sort: 'top', includeReplies: false, refresh: true, idempotencyKey: 'idem-1' });
+    assert.equal(result.comments.length, 1);
+    assert.equal(calls[0].url, 'https://api.test/v1/tools/comments');
+    assert.deepEqual(calls[0].body, { video_id: 'dQw4w9WgXcQ', max: 25, sort: 'top', include_replies: false, refresh: true });
+    assert.equal(calls[0].headers['Idempotency-Key'], 'idem-1');
+    assert.equal(calls[1].url, 'https://api.test/v1/jobs/job_c1');
+    assert.equal(calls[2].body.refresh, undefined);
+  });
+
+  it('returns raw CSV text when format is csv', async () => {
+    const csv = 'position,id,parent_id,author,author_id,verified,text,published,like_count,reply_count\n"1","c1","","@a","UC1","false","hi","1d","2","0"\n';
+    const lab = new TranscriptLab({
+      apiKey: 'ytgw_test',
+      baseUrl: 'https://api.test',
+      fetch: async () => new Response(csv, { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8' } }),
+    });
+    const out = await lab.getComments({ url: 'https://youtu.be/dQw4w9WgXcQ', format: 'csv' });
+    assert.equal(out, csv);
+  });
+
+  it('parses JSON 202 job descriptor before delivering raw CSV on cache miss', async () => {
+    const csv = 'position,id,parent_id,author,author_id,verified,text,published,like_count,reply_count\n"1","c1","","@a","UC1","false","hi","1d","2","0"\n';
+    const calls = [];
+    const lab = new TranscriptLab({
+      apiKey: 'ytgw_test',
+      baseUrl: 'https://api.test',
+      fetch: async (url) => {
+        calls.push(url);
+        if (calls.length === 1) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_csv1', type: 'comments' }), { status: 202, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (calls.length === 2) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_csv1', type: 'comments', status: 'succeeded', state: 'done', terminal: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response(csv, { status: 200, headers: { 'Content-Type': 'text/csv; charset=utf-8' } });
+      },
+    });
+    const out = await lab.getComments({ url: 'https://youtu.be/dQw4w9WgXcQ', format: 'csv' });
+    assert.equal(out, csv);
+    assert.equal(calls[1], 'https://api.test/v1/jobs/job_csv1');
+  });
+
+  it('polls a 202 bulk export job and returns the presigned csv summary', async () => {
+    const calls = [];
+    const summary = {
+      video_id: 'dQw4w9WgXcQ',
+      total: 45,
+      truncated_by_cap: true,
+      sort: 'top',
+      max_total: 45,
+      windows: 1,
+      fetched_at: '2026-12-24T00:00:00.000Z',
+      expires_at: 1_800_000_000_000,
+      csv: 'https://r2.test/export.csv',
+      expires_in_seconds: 3600,
+    };
+    const lab = new TranscriptLab({
+      apiKey: 'ytgw_test',
+      baseUrl: 'https://api.test',
+      fetch: async (url, init) => {
+        const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+        calls.push({ url, body });
+        if (calls.length === 1) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_e1', type: 'comments_export' }), { status: 202, headers: { 'Content-Type': 'application/json' } });
+        }
+        if (calls.length === 2) {
+          return new Response(JSON.stringify({ ...SAMPLE_JOB, id: 'job_e1', type: 'comments_export', status: 'succeeded', state: 'done', terminal: true }), { status: 200, headers: { 'Content-Type': 'application/json' } });
+        }
+        return new Response(JSON.stringify(summary), { status: 200, headers: { 'Content-Type': 'application/json' } });
+      },
+    });
+    const out = await lab.exportComments({ videoId: 'dQw4w9WgXcQ', sort: 'top', maxTotal: 45 });
+    assert.equal(out.csv, 'https://r2.test/export.csv');
+    assert.equal(out.truncated_by_cap, true);
+    assert.equal(calls[0].url, 'https://api.test/v1/tools/comments/export');
+    assert.deepEqual(calls[0].body, { video_id: 'dQw4w9WgXcQ', sort: 'top', max_total: 45 });
+  });
+});

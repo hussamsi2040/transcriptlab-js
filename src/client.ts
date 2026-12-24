@@ -1,9 +1,13 @@
-import { NetworkError, StillProcessingError, TranscriptUnavailableError, apiError } from './errors.js';
+import { NetworkError, StillProcessingError, TranscriptLabError, TranscriptUnavailableError, apiError } from './errors.js';
 import type {
   BatchRequest,
   ChannelRequest,
   ChunkResult,
   ChunkQuery,
+  CommentsDocument,
+  CommentsExportRequest,
+  CommentsExportResult,
+  CommentsRequest,
   DiscoverOptions,
   DiscoverResult,
   FetchLike,
@@ -544,6 +548,103 @@ export class TranscriptLab {
       format: options.format,
     });
     return res.body as StoredTranscript;
+  }
+
+  // -------------------------------------------------------------------------------------------
+  // YouTube comments
+  // -------------------------------------------------------------------------------------------
+
+  /**
+   * POST /v1/tools/comments — fetch up to 1,000 YouTube comments (with optional replies) as JSON
+   * or CSV. Waits for the job on a cache miss (202) and repeats the POST to deliver from cache.
+   * When `refresh: true` triggers a miss, the follow-up delivery omits `refresh` so it serves the
+   * newly fetched document instead of starting a second run.
+   */
+  async getComments(request: CommentsRequest & { format: 'csv' }, wait?: WaitOptions): Promise<string>;
+  async getComments(request: CommentsRequest & { format?: 'json' }, wait?: WaitOptions): Promise<CommentsDocument>;
+  async getComments(request: CommentsRequest, wait?: WaitOptions): Promise<CommentsDocument | string>;
+  async getComments(request: CommentsRequest, wait?: WaitOptions): Promise<CommentsDocument | string> {
+    const buildBody = (refresh: boolean | undefined): Record<string, unknown> => {
+      const body: Record<string, unknown> = {
+        ...(request.videoId !== undefined ? { video_id: request.videoId } : { url: request.url }),
+        max: request.max,
+        sort: request.sort,
+        include_replies: request.includeReplies,
+        refresh,
+        format: request.format,
+      };
+      for (const key of Object.keys(body)) if (body[key] === undefined) delete body[key];
+      return body;
+    };
+    const headers = request.idempotencyKey !== undefined ? { 'Idempotency-Key': request.idempotencyKey } : undefined;
+    const format = request.format === 'csv' ? 'text' : 'json';
+
+    const first = await this.#request({
+      method: 'POST',
+      path: '/v1/tools/comments',
+      body: buildBody(request.refresh),
+      ...(headers !== undefined ? { headers } : {}),
+      format,
+      signal: wait?.signal,
+    });
+    if (first.status !== 202) return first.body as CommentsDocument | string;
+
+    const job = (typeof first.body === 'string' ? JSON.parse(first.body) : first.body) as Job;
+    const settled = await this.waitForJob(job.id, wait);
+    if (settled.status !== 'succeeded') {
+      throw new TranscriptLabError(
+        settled.error ?? `Comments job ${settled.id} ended with status ${settled.status}`,
+        { code: settled.error_code ?? 'upstream_error', status: 502 },
+      );
+    }
+    const delivery = await this.#request({
+      method: 'POST',
+      path: '/v1/tools/comments',
+      body: buildBody(undefined),
+      format,
+      signal: wait?.signal,
+    });
+    return delivery.body as CommentsDocument | string;
+  }
+
+  /**
+   * POST /v1/tools/comments/export — bulk top-level CSV export (up to 1,000,000 comments;
+   * default 100,000). Waits for the chained export job on a cache miss (202) and repeats the POST
+   * to receive the summary with a freshly presigned `csv` download URL.
+   */
+  async exportComments(request: CommentsExportRequest, wait?: WaitOptions): Promise<CommentsExportResult> {
+    const body: Record<string, unknown> = {
+      ...(request.videoId !== undefined ? { video_id: request.videoId } : { url: request.url }),
+      sort: request.sort,
+      max_total: request.maxTotal,
+    };
+    for (const key of Object.keys(body)) if (body[key] === undefined) delete body[key];
+    const headers = request.idempotencyKey !== undefined ? { 'Idempotency-Key': request.idempotencyKey } : undefined;
+
+    const first = await this.#request({
+      method: 'POST',
+      path: '/v1/tools/comments/export',
+      body,
+      ...(headers !== undefined ? { headers } : {}),
+      signal: wait?.signal,
+    });
+    if (first.status !== 202) return first.body as CommentsExportResult;
+
+    const job = (typeof first.body === 'string' ? JSON.parse(first.body) : first.body) as Job;
+    const settled = await this.waitForJob(job.id, wait);
+    if (settled.status !== 'succeeded') {
+      throw new TranscriptLabError(
+        settled.error ?? `Comments export job ${settled.id} ended with status ${settled.status}`,
+        { code: settled.error_code ?? 'upstream_error', status: 502 },
+      );
+    }
+    const delivery = await this.#request({
+      method: 'POST',
+      path: '/v1/tools/comments/export',
+      body,
+      signal: wait?.signal,
+    });
+    return delivery.body as CommentsExportResult;
   }
 
   // -------------------------------------------------------------------------------------------

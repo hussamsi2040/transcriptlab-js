@@ -428,3 +428,74 @@ export interface TranscriptLabOptions {
   /** Custom fetch (tests, proxies). Defaults to global `fetch`. */
   fetch?: FetchLike;
 }
+
+export type CommentsSort = 'top' | 'newest';
+export type CommentsFormat = 'json' | 'csv';
+
+export type CommentsRequest =
+  & ({ videoId: string; url?: never } | { url: string; videoId?: never })
+  & {
+      /** Maximum comments to fetch (1–1000, default 1000). */
+      max?: number;
+      /** Ordering: `top` (default) or `newest`. */
+      sort?: CommentsSort;
+      /** Include reply threads (default `true`). */
+      includeReplies?: boolean;
+      /** Bypass the 7-day cached document and start a fresh fetch. */
+      refresh?: boolean;
+      /** Delivery format: `json` (default) or `csv`. */
+      format?: CommentsFormat;
+      /** Idempotency key for safe retries on cache misses. */
+      idempotencyKey?: string;
+    };
+
+export interface CommentRow {
+  position: number;
+  id: string;
+  parent_id: string | null;
+  author: string;
+  author_id: string;
+  verified: boolean;
+  text: string;
+  published: string;
+  /** Display form as YouTube renders it (e.g. `"4.8M"`). */
+  like_count: string;
+  reply_count: number;
+}
+
+export interface CommentsDocument {
+  v: 1;
+  kind: 'comments';
+  video_id: string;
+  url: string;
+  params: { max: number; sort: CommentsSort; include_replies: boolean };
+  summary: { comments: number; pages: number; truncated: boolean };
+  comments: CommentRow[];
+  fetched_at: string;
+  expires_at: number;
+}
+
+export type CommentsExportRequest =
+  & ({ videoId: string; url?: never } | { url: string; videoId?: never })
+  & {
+      /** Ordering: `top` (default) or `newest`. */
+      sort?: CommentsSort;
+      /** Maximum top-level comments to export (1–1,000,000; default 100,000). */
+      maxTotal?: number;
+      /** Idempotency key for safe retries on cache misses. */
+      idempotencyKey?: string;
+    };
+
+export interface CommentsExportResult {
+  video_id: string;
+  total: number;
+  truncated_by_cap: boolean;
+  sort: CommentsSort;
+  max_total: number;
+  windows: number;
+  fetched_at: string;
+  expires_at: number;
+  /** Freshly presigned CSV download URL. */
+  csv: string;
+  expires_in_seconds: number;
+}
